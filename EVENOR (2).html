@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>EVENOR — Smarter Hybrid AI 🤖</title>
+<style>
+:root{--accent:#00735a;--bg:#ffffff;--user:#d2f7e5;--bot:#f1f1f1;--muted:#666}
+html,body{height:100%;margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:#111}
+.app{display:flex;flex-direction:column;height:100vh}
+header{background:var(--accent);color:#fff;padding:12px;position:relative;text-align:center;font-size:18px}
+#menu-btn{position:absolute;left:12px;top:10px;background:none;border:none;color:#fff;font-size:22px;cursor:pointer}
+#side-menu{position:fixed;left:-320px;top:0;width:300px;height:100%;background:#004f45;color:#fff;padding-top:64px;box-shadow:4px 0 18px rgba(0,0,0,.15);transition:left .22s;z-index:60}
+#side-menu button{display:block;margin:10px auto;padding:10px 14px;width:86%;border-radius:8px;border:none;background:var(--accent);color:#fff;font-size:15px;cursor:pointer}
+#chat-wrap{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#chat-box{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.bubble{max-width:78%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
+.user{align-self:flex-end;background:var(--user);border-bottom-right-radius:6px}
+.bot{align-self:flex-start;background:var(--bot);border-bottom-left-radius:6px}
+#input-area{display:flex;gap:8px;padding:10px;border-top:1px solid #eee;background:#fafafa}
+#user-input{flex:1;padding:10px;border-radius:10px;border:1px solid #ddd;font-size:15px}
+#send-btn{background:var(--accent);color:#fff;border:none;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+.panel{display:none;position:fixed;inset:0;background:#fff;z-index:80;padding:18px;overflow:auto}
+.section-title{color:var(--accent);margin-top:0}
+.kv{display:flex;gap:8px;align-items:center;margin:8px 0}
+.input-inline{flex:1;padding:10px;border-radius:8px;border:1px solid #ccc}
+.save-btn{background:var(--accent);color:#fff;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+.link-btn{background:#eee;border:1px solid #ddd;padding:6px 10px;border-radius:8px;cursor:pointer}
+.muted{color:#666;font-size:13px}
+.typing{display:inline-flex;gap:6px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--bot)}
+.dot{width:8px;height:8px;border-radius:50%;background:#bbb;opacity:.8;animation:fade 1s infinite}
+.dot:nth-child(2){animation-delay:.15s}
+.dot:nth-child(3){animation-delay:.3s}
+@keyframes fade{0%{opacity:.2}50%{opacity:1}100%{opacity:.2}}
+.note{font-size:12px;color:var(--muted);padding:8px;text-align:center}
+@media(max-width:420px){#side-menu{width:86%}}
+</style>
+</head>
+<body>
+<div id="chatApp" style="display:none;">
+  <div class="app">
+  <header>
+    <button id="menu-btn">☰</button>
+    <strong>EVENOR — Smarter Hybrid AI</strong>
+  </header>
+
+  <div id="side-menu" aria-hidden="true">
+    <button id="newChatBtn" onclick="newChat()">New Chat</button>
+    <button id="about-btn">About</button>
+    <button id="settings-btn">Settings</button>
+    <button onclick="exitApp()">Exit</button>
+    <div style="padding:12px;color:#dfe9e6;font-size:13px;text-align:center">Session memory is temporary — clears on page close.</div>
+  </div>
+
+  <div id="chat-wrap">
+    <div id="chat-box" aria-live="polite"></div>
+    <div id="input-area">
+      <input id="user-input" placeholder="Type your message..." autocomplete="off" />
+      <button id="send-btn">Send</button>
+    </div>
+  </div>
+
+  <!-- About -->
+  <div id="about-page" class="panel" aria-hidden="true">
+    <h2 class="section-title">About EVENOR</h2>
+    <p class="muted">EVENOR now includes a local brain (intent recognition + simple reasoning) that answers many questions without web lookups. If needed, it falls back to Wikipedia / Google or an online AI (OpenAI) if you provide a key in Settings. Memory is temporary per session.</p>
+    <button id="close-about" class="save-btn">Close</button>
+  </div>
+
+  <!-- Settings -->
+  <div id="settings-page" class="panel" aria-hidden="true">
+    <h2 class="section-title">Settings</h2>
+    <div class="kv"><label style="width:140px">OpenAI API Key</label><input id="openai-key" class="input-inline" placeholder="Paste OpenAI key (sk-...)" /></div>
+    <div class="kv muted">If you provide a key, EVENOR will use the online AI brain when local brain is unsure. Browser CORS can block direct calls; see notes after saving.</div>
+    <hr />
+    <div class="kv"><label style="width:140px">Google API Key</label><input id="google-key" class="input-inline" placeholder="Google API Key (optional)" /></div>
+    <div class="kv"><label style="width:140px">Google CSE ID</label><input id="google-cx" class="input-inline" placeholder="Custom Search Engine ID (optional)" /></div>
+    <div style="margin-top:12px"><button id="save-settings" class="save-btn">Save for session</button> <button id="close-settings" class="link-btn">Close</button></div>
+    <p class="muted">Settings stored in-memory for this browser session (keeps memory temporary).</p>
+  </div>
+
+</div> <!-- closes .app -->
+</div> <!-- closes #chatApp -->
+
+<!-- 🔐 Sign Up / Login screen -->
+<div id="authScreen" style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh;">
+  <h2>Welcome to EVENOR</h2>
+  <input id="userField" placeholder="Username" style="margin:8px; padding:8px;">
+  <input id="passField" placeholder="Password" type="password" style="margin:8px; padding:8px;">
+  <button id="signupBtn" style="margin:8px;">Sign Up</button>
+  <button id="loginBtn" style="margin:8px;">Log In</button>
+</div>
+<script>
+window.onload = function() {
+// 🔐 Auth system
+const authScreen = document.getElementById("authScreen");
+const chatApp = document.getElementById("chatApp");
+const userField = document.getElementById("userField");
+const passField = document.getElementById("passField");
+const signupBtn = document.getElementById("signupBtn");
+const loginBtn = document.getElementById("loginBtn");
+
+let users = JSON.parse(localStorage.getItem("evenor_users") || "{}");
+let currentUser = localStorage.getItem("evenor_current_user");
+
+// If user is already logged in, skip auth screen
+if (currentUser) {
+  authScreen.style.display = "none";
+  chatApp.style.display = "block";
+}
+
+// 🟢 Sign Up button
+signupBtn.onclick = () => {
+  const u = userField.value.trim();
+  const p = passField.value.trim();
+  if (!u || !p) return alert("Please enter both username and password!");
+  if (users[u]) return alert("That username already exists!");
+  users[u] = p;
+  localStorage.setItem("evenor_users", JSON.stringify(users));
+  alert("Account created! You can now log in.");
+};
+
+// 🔵 Log In button
+loginBtn.onclick = () => {
+  const u = userField.value.trim();
+  const p = passField.value.trim();
+  if (!u || !p) return alert("Enter both username and password!");
+  if (users[u] && users[u] === p) {
+    localStorage.setItem("evenor_current_user", u);
+    authScreen.style.display = "none";
+    chatApp.style.display = "block";
+    alert(`Welcome back, ${u}!`);
+  } else {
+    alert("Invalid username or password.");
+  }
+};
+
+/* EVENOR: Smarter Hybrid Brain (single file)
+   - localBrain: intent + entity + simple reasoning (runs first)
+   - math solver
+   - temporary session memory (conversation + facts)
+   - Wikipedia & Google fallback
+   - optional OpenAI online brain if key provided (best-effort)
+   - side menu and settings (session-only)
+*/
+
+/* UI elements */
+const menuBtn = document.getElementById('menu-btn');
+const sideMenu = document.getElementById('side-menu');
+const newChatBtn = document.getElementById('newChatBtn');
+const aboutBtn = document.getElementById('about-btn');
+const aboutPage = document.getElementById('about-page');
+const closeAbout = document.getElementById('close-about');
+const settingsBtn = document.getElementById('settings-btn');
+const settingsPage = document.getElementById('settings-page');
+const closeSettings = document.getElementById('close-settings');
+const saveSettings = document.getElementById('save-settings');
+const chatBox = document.getElementById('chat-box');
+const userInput = document.getElementById('user-input');
+const sendBtn = document.getElementById('send-btn');
+const openaiKeyInput = document.getElementById('openai-key');
+const googleKeyInput = document.getElementById('google-key');
+const googleCxInput  = document.getElementById('google-cx');
+
+/* session memory (temporary only) */
+let sessionMemory = { conversation: [], facts: {} };
+
+/* session settings (in-memory) */
+let sessionSettings = { openaiKey: "", googleKey: "", googleCx: "" };
+
+// 🌟 EVENOR Chat Memory — Context Awareness 🌟
+let chatHistory = [];  // this will store the last few messages
+
+function addMessage(role, text) {
+  chatHistory.push({ role, text });   // store who said what
+  if (chatHistory.length > 5) chatHistory.shift(); // keep only last 5
+}
+
+function getContext() {
+  // join all messages together like a short conversation
+  return chatHistory.map(m => `${m.role}: ${m.text}`).join('\n');
+}
+/* local DB */
+const localDB = {
+  "hello": "Hello there!",
+  "hi": "Hi! How can I help you?",
+  "how are you": "I am great! what about you",
+  "who are you": "I’m EVENOR 🤖 — your assistant created by Riddhi Pandit.",
+  "what is your name": "My name is EVENOR.",
+  "who created you": "I was created by Riddhi Pandit in 2025.",
+  "who is riddhi pandit": "Riddhi Pandit is the creator of EVENOR — a developer who built this assistant in 2025.",
+  "tell me about riddhi pandit": "Riddhi Pandit is the creator of EVENOR, the AI assistant you're talking to right now.",
+  "what can you do": "I can chat, remember details for this session, solve math, and search Wikipedia & Google.",
+  "I am fine": "Nice to hear that",
+};
+
+/* UI wiring */
+menuBtn.onclick = () => { 
+  sideMenu.style.left = sideMenu.style.left === '0px' ? '-320px' : '0px'; 
+};
+
+newChatBtn.onclick = () => { 
+  clearConversation(); 
+  sideMenu.style.left = '-320px'; 
+};
+
+aboutBtn.onclick = () => { 
+  aboutPage.style.display = 'block'; 
+  sideMenu.style.left = '-320px'; 
+};
+
+closeAbout.onclick = () => { 
+  aboutPage.style.display = 'none'; 
+};
+
+settingsBtn.onclick = () => { 
+  settingsPage.style.display = 'block'; 
+  sideMenu.style.left = '-320px'; 
+  loadSettings(); 
+};
+
+closeSettings.onclick = () => { 
+  settingsPage.style.display = 'none'; 
+};
+
+saveSettings.onclick = () => { 
+  saveSettingsFromForm(); 
+  alert("Settings saved for this session."); 
+  settingsPage.style.display = 'none'; 
+};
+// 🚪 Exit / Logout button
+function exitApp() {
+  localStorage.removeItem("evenor_current_user");
+  chatApp.style.display = "none";
+  authScreen.style.display = "flex";
+}
+/* input handlers */
+sendBtn.onclick = sendMessage;
+userInput.addEventListener('keypress', (e)=> { if (e.key === 'Enter') sendMessage(); });
+
+/* message helpers and typing animation */
+function appendBubble(role, text){
+  const el = document.createElement('div');
+  el.className = 'bubble ' + (role === 'user' ? 'user' : 'bot');
+  el.textContent = text;
+  chatBox.appendChild(el);
+  chatBox.scrollTop = chatBox.scrollHeight;
+  return el;
+}
+function appendUser(text){
+  sessionMemory.conversation.push({role:'user', text, ts:Date.now()});
+  appendBubble('user', text);
+}
+function appendBot(text){
+  sessionMemory.conversation.push({role:'bot', text, ts:Date.now()});
+  appendBubble('bot', text);
+}
+function appendBotTyping(){
+  const el = document.createElement('div'); el.className = 'bubble bot typing';
+  el.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+  chatBox.appendChild(el); chatBox.scrollTop = chatBox.scrollHeight; return el;
+}
+function replaceTyping(el, text){
+  if (!el) return appendBot(text);
+  el.className = 'bubble bot'; el.textContent = text; chatBox.scrollTop = chatBox.scrollHeight;
+  sessionMemory.conversation.push({role:'bot', text, ts:Date.now()});
+}
+
+/* small util */
+function norm(s){ return (s||'').toLowerCase().replace(/[^\w\s]/g,'').trim(); }
+function capitalize(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+
+/* math helpers */
+function isMathExpression(s){ return /^[0-9+\-*/().^%\s]+$/.test(s.trim()); }
+function tryMath(s){
+  try {
+    const expr = s.replace(/\^/g,'**').replace(/%/g,'/100');
+    const val = Function('"use strict";return ('+expr+')')();
+    if (typeof val === 'number' && isFinite(val)) return `🧮 The answer is ${val}`;
+  } catch(e){}
+  return null;
+}
+
+/* Learn facts: "my name is X", "i am X", etc. */
+function tryLearnFact(raw){
+  const lower = raw.toLowerCase().trim();
+  let m;
+  m = lower.match(/^(my name is|i am|i'm) (.+)$/i);
+  if (m && m[2]) { sessionMemory.facts.name = capitalize(m[2].trim()); return `Nice to meet you, ${sessionMemory.facts.name}! I'll remember that for this session.`; }
+  m = lower.match(/^(my age is|i am) (\d{1,3})$/i);
+  if (m && m[2]) { sessionMemory.facts.age = m[2]; return `Okay — I'll remember you're ${m[2]} for this session.`; }
+  m = lower.match(/^(my school is|i study at|i go to) (.+)$/i);
+  if (m && m[2]) { sessionMemory.facts.school = capitalize(m[2].trim()); return `Got it — you study at ${sessionMemory.facts.school}.`; }
+  return null;
+}
+
+/* localBrain: intent + simple NLU */
+function localBrain(raw){
+  const text = (raw||'').trim();
+  const lower = norm(text);
+
+  // direct learned facts Qs
+  if (/(what do you remember|what do you know about me|what do you recall)/i.test(lower)) {
+    const facts = Object.entries(sessionMemory.facts).map(([k,v]) => `${k}: ${v}`);
+    const recent = sessionMemory.conversation.slice(-6).map(c => `${c.role==='user'?'You':'Evenor'}: ${c.text}`);
+    const parts = [];
+    if (facts.length) parts.push("Facts I remember:\n" + facts.join("\n"));
+    if (recent.length) parts.push("Recent messages:\n" + recent.join("\n"));
+    return {answer: parts.length ? parts.join("\n\n") : "I don't remember anything yet — tell me something like 'My name is ...'.", confidence:1.0};
+  }
+
+  // learn facts
+  const learned = tryLearnFact(text);
+  if (learned) return {answer: learned, confidence:1.0};
+
+  // common intents
+  if (/^(hello|hi|hey|good morning|good evening|good night)\b/i.test(text)) {
+    const name = sessionMemory.facts.name ? ` ${sessionMemory.facts.name}` : '';
+    return {answer: `Hello!${name} How can I help you?`, confidence:0.9};
+  }
+  if (/(can you help me|help me|i need help|please help)/i.test(text)) {
+    // If user asks for help generically, treat it as intent to assist not a web search
+    return {answer: "Of course — I can help. Tell me what you need: information, math help, or something else?", confidence:0.98};
+  }
+  if (/(who are you|what is your name|what do you do)/i.test(text)) {
+    return {answer: localDB['who are you'] + " " + localDB['what can you do'], confidence:0.98};
+  }
+  if (/(thank you|thanks)/i.test(text)) return {answer: "You're welcome! 😊", confidence:0.95};
+  if (/^(bye|goodbye|see you)/i.test(text)) return {answer: "Goodbye! 👋", confidence:0.95};
+
+  // local DB exact/partial
+  if (localDB[lower]) return {answer: localDB[lower], confidence:0.95};
+  for (const k in localDB) {
+    if (k.length>2 && lower.includes(k)) return {answer: localDB[k], confidence:0.9};
+  }
+
+  // math detection early
+  if (isMathExpression(text)) {
+    const m = tryMath(text);
+    if (m) return {answer: m, confidence:0.99};
+  }
+
+  // low confidence -> return null to trigger online fallbacks
+  return {answer: null, confidence:0.0};
+}
+
+/* online helpers */
+async function callOpenAI(prompt) {
+  const key = sessionSettings.openaiKey || "";
+  if (!key) throw new Error("no_openai_key");
+  const body = {
+    model: "gpt-4o-mini",
+    messages: [
+      {role:"system", content:"You are EVENOR, a helpful assistant that can use session facts when available. Answer concisely."},
+      {role:"user", content: prompt}
+    ],
+    max_tokens: 512
+  };
+  const r = await fetch("https://api.openai.com/v1/chat/completions", {
+    method:"POST",
+    headers: {"Content-Type":"application/json","Authorization":"Bearer "+key},
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error("openai_err:"+r.status+" "+t.slice(0,200));
+  }
+  const j = await r.json();
+  return (j?.choices?.[0]?.message?.content || j?.choices?.[0]?.text || "").trim();
+}
+
+async function searchWikipedia(q) {
+  try {
+    const s = await fetch("https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" + encodeURIComponent(q) + "&utf8=&format=json&origin=*");
+    if (!s.ok) return null;
+    const jd = await s.json();
+    if (jd?.query?.search?.length>0) {
+      const title = jd.query.search[0].title;
+      const w = await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(title));
+      if (!w.ok) return null;
+      const wd = await w.json();
+      if (wd?.extract) return "📖 " + wd.extract;
+    }
+  } catch(e){}
+  return null;
+}
+
+async function callGoogleCSE(q) {
+  try {
+    if (!sessionSettings.googleKey || !sessionSettings.googleCx) return null;
+    const url = `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(sessionSettings.googleKey)}&cx=${encodeURIComponent(sessionSettings.googleCx)}&q=${encodeURIComponent(q)}`;
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const jd = await r.json();
+    if (jd?.items?.length>0) return "🌐 " + (jd.items[0].snippet || jd.items[0].title || "");
+  } catch(e){}
+  return null;
+}
+
+/* main pipeline */
+async function getReply(userText, context = "") {
+  // 1) local brain
+  const local = localBrain(userText);
+  if (local && local.answer && local.confidence >= 0.8) return local.answer;
+  // if local gave some answer even lower confidence, return it
+  if (local && local.answer && local.confidence > 0) return local.answer;
+
+  // 2) double-check math if expression-like
+  if (isMathExpression(userText)) {
+    const m = tryMath(userText);
+    if (m) return m;
+  }
+
+  // 3) online AI (OpenAI) if key provided — always attempt as requested (best-effort)
+  if (sessionSettings.openaiKey) {
+    try {
+      const factsText = Object.entries(sessionMemory.facts).map(([k,v])=> `${k}: ${v}`).join("; ");
+      const recent = sessionMemory.conversation.slice(-8).map(c=> `${c.role}: ${c.text}`).join("\n");
+      const prompt = `${factsText ? "Session facts: " + factsText + "\n\n" : ""}Recent context:\n${context}\n\nUser: ${userText}\n\nAnswer concisely.`;
+      const ai = await callOpenAI(prompt);
+      if (ai && ai.length>0) return ai;
+    } catch (e) {
+      console.warn("OpenAI failed:", e.message || e);
+    }
+  }
+
+  // 4) Wikipedia (if online)
+  if (navigator.onLine) {
+    const wiki = await searchWikipedia(userText);
+    if (wiki) return wiki;
+  }
+
+  // 5) Google CSE (if keys)
+  if (navigator.onLine) {
+    const g = await callGoogleCSE(userText);
+    if (g) return g;
+  }
+
+  // 6) fallback to local DB partial
+  const cleaned = norm(userText);
+  if (localDB[cleaned]) return localDB[cleaned];
+  for (const k in localDB) {
+    if (k.length>2 && cleaned.includes(k)) return localDB[k];
+  }
+
+  // 7) offline fallback or link
+  if (!navigator.onLine) return "I'm offline — I only have my built-in memory available.";
+  return `I couldn't find a direct answer. Try: https://www.google.com/search?q=${encodeURIComponent(userText)}`;
+}
+
+/* send message flow shows typing bubble */
+function generateResponse(intent, text) {
+  if (intent === "repeat") {
+    const last = chatHistory[chatHistory.length - 2];
+    return last ? `You just said: "${last.text}"` : "You haven't said anything yet.";
+  }
+  if (intent === "math") {
+  try {
+  const result = eval(text);
+  appendBot(`The answer is ${result}.`);
+  } catch (e) {
+  appendBot("That doesn't look like a valid math question.");
+  }
+  } else if (intent === "help") {
+  appendBot("Of course — I can help. Tell me what you need: information, math help, or something else?");
+  } else if (intent === "info") {
+  appendBot("Hmm, that’s interesting. Can you tell me more about what you want to know?");
+  } else {
+  appendBot("I'm not sure I understand, can you rephrase?");
+  }
+
+  if (intent === "help") {
+    return "Sure! I can tell you facts, explain concepts, or just .casually. What do you want to do?";
+  }
+
+  if (intent === "info") {
+    if (text.includes("math")) return "Math is the language of logic and patterns. Would you like to hear about geometry or numbers?";
+    if (text.includes("science")) return "Science is all about exploring how the world works — through observation and experiments!";
+    if (text.includes("ai")) return "AI stands for Artificial Intelligence — systems that learn and make decisions like humans.";
+    return "Hmm, that’s interesting. Can you tell me more about what you want to know?";
+  }
+
+  // default (normal chatting)
+  return "That’s interesting! Tell me more.";
+}
+function detectIntent(text) {
+  text = text.toLowerCase();
+
+  // ✅ Math detection
+  if (/^[0-9+\-*/().\s]+$/.test(text)) return "math";
+
+  if (text.includes("what did i just say") || text.includes("repeat"))
+    return "repeat";
+
+  if (text.includes("help") || text.includes("can you help"))
+    return "help";
+
+  if (text.includes("who") || text.includes("what") || text.includes("tell me"))
+    return "info";
+
+  return "chat";
+}
+async function sendMessage(){
+  const text = userInput.value.trim();
+  if (!text) return;
+  const intent = detectIntent(text);
+  appendUser(text);
+  
+  addMessage("user", text);
+  const context = getContext();
+  
+  userInput.value = '';
+  const typingEl = appendBotTyping();
+ try {
+ let reply;
+ if (intent !== "chat") {
+ const local = localBrain(text);
+ if (local && local.answer) {
+ reply = local.answer;  // use local brain first
+ } else {
+ reply = generateResponse(intent, text);  // fallback to generic AI
+ }
+ } else {
+ reply = await getReply(text);  // use normal AI brain
+ }
+ replaceTyping(typingEl, reply);
+ } catch (e) {
+ console.error(e);
+ replaceTyping(typingEl, "⚠️ An error occurred. Try again.");
+ }
+}
+
+/* settings load/save (session-only) */
+function loadSettings(){
+  openaiKeyInput.value = sessionSettings.openaiKey || "";
+  googleKeyInput.value = sessionSettings.googleKey || "";
+  googleCxInput.value  = sessionSettings.googleCx || "";
+}
+function saveSettingsFromForm(){
+  sessionSettings.openaiKey = openaiKeyInput.value.trim();
+  sessionSettings.googleKey = googleKeyInput.value.trim();
+  sessionSettings.googleCx  = googleCxInput.value.trim();
+}
+
+/* helpers used by UI functions appended above */
+function appendUser(text){ sessionMemory.conversation.push({role:'user', text, ts:Date.now()}); appendBubble('user', text); }
+function appendBubble(role, text) {
+  const el = document.createElement('div');
+  el.className = 'bubble ' + (role === 'user' ? 'user' : 'bot');
+  el.textContent = text;
+  chatBox.appendChild(el);
+  chatBox.scrollTop = chatBox.scrollHeight;
+  return el;
+}
+// 🧠 New Chat + Exit button logic
+function closeMenu() {
+  sideMenu.style.left = '-320px';
+}
+
+function clearConversation() {
+  chatBox.innerHTML = "";
+  sessionMemory.conversation = [];
+  chatHistory = [];
+  closeMenu(); // also closes the menu
+}
+// 🔐 SIGN UP / LOG IN SYSTEM — LocalStorage version
+const authScreen = document.getElementById('authScreen');
+const chatApp = document.getElementById('chatApp');
+
+const signupBtn = document.getElementById('signupBtn');
+const loginBtn = document.getElementById('loginBtn');
+const userField = document.getElementById('username');
+const passField = document.getElementById('password');
+
+// Check if user already logged in
+window.addEventListener('load', () => {
+  const activeUser = localStorage.getItem('evenor_active_user');
+  if (activeUser) {
+    authScreen.style.display = 'none';
+    chatApp.style.display = 'block';
+  }
+});
+
+// Sign Up logic
+signupBtn.addEventListener('click', () => {
+  const user = userField.value.trim();
+  const pass = passField.value.trim();
+
+  if (!user || !pass) return alert('Enter username and password');
+  if (localStorage.getItem('evenor_user_' + user)) return alert('User already exists!');
+
+  localStorage.setItem('evenor_user_' + user, pass);
+  localStorage.setItem('evenor_active_user', user);
+  alert('Account created!');
+  authScreen.style.display = 'none';
+  chatApp.style.display = 'block';
+});
+
+// Log In logic
+loginBtn.addEventListener('click', () => {
+  const user = userField.value.trim();
+  const pass = passField.value.trim();
+
+  const storedPass = localStorage.getItem('evenor_user_' + user);
+  if (!storedPass) return alert('User not found!');
+  if (storedPass !== pass) return alert('Incorrect password!');
+
+  localStorage.setItem('evenor_active_user', user);
+  alert('Welcome back, ' + user + '!');
+  authScreen.style.display = 'none';
+  chatApp.style.display = 'block';
+});
+};
+</script>
+</body>
+</html>ript>
+</body>
+</html>
+</html>>
+</html>
